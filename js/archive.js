@@ -1,7 +1,7 @@
 const DATA_URL = new URL("../data/courses.json", import.meta.url);
 const SEARCH_INDEX_URL = new URL("../data/search-index.json", import.meta.url);
 const APP_NAME = "Soli's Archive";
-const ASSET_VERSION = "20260716-dual-theme";
+const ASSET_VERSION = "20260716-emoji-fix";
 const SIDEBAR_WIDTH_KEY = "solisArchiveSidebarWidth";
 const TREE_STATE_KEY = "solisArchiveCollapsedTreeNodes.v2";
 const SIDEBAR_VISIBILITY_KEY = "solisArchiveSidebarVisible";
@@ -525,7 +525,7 @@ function renderHome() {
   const archivePeriod = getArchiveYearRange();
 
   renderBreadcrumb([{ label: APP_NAME }, { label: "Home" }]);
-  pageTitle.textContent = APP_NAME;
+  renderPageTitle(APP_NAME);
   document.title = APP_NAME;
 
   contentView.innerHTML = `
@@ -1046,6 +1046,20 @@ function getCourseDisplayTitle(course) {
   return `${getCourseEmoji(course)} ${course.title}`;
 }
 
+function renderPageTitle(title, emoji = null) {
+  pageTitle.classList.toggle("is-course-title", Boolean(emoji));
+
+  if (!emoji) {
+    pageTitle.textContent = title;
+    return;
+  }
+
+  pageTitle.innerHTML = `
+    <span class="course-title-emoji" aria-hidden="true">${escapeHtml(emoji)}</span>
+    <span class="course-title-text">${escapeHtml(title)}</span>
+  `;
+}
+
 function isEmbeddedCoursePage() {
   return Boolean(embeddedCourseId);
 }
@@ -1145,7 +1159,7 @@ function renderSemester(semester) {
     { label: semester.yearGroup },
     { label: semester.label }
   ]);
-  pageTitle.textContent = semester.label;
+  renderPageTitle(semester.label);
   document.title = `${semester.label} - ${APP_NAME}`;
 
   contentView.innerHTML = `
@@ -1220,7 +1234,7 @@ async function renderCourse(course) {
     { label: course.semesterLabel, action: "semester", semesterId: course.semesterId },
     { label: courseDisplayTitle }
   ]);
-  pageTitle.textContent = courseDisplayTitle;
+  renderPageTitle(course.title, getCourseEmoji(course));
   document.title = `${courseDisplayTitle} - ${APP_NAME}`;
 
   contentView.innerHTML = `
@@ -2020,7 +2034,7 @@ function renderCourseSearchPage(rawQuery) {
     { label: "Search" },
     { label: "Course" }
   ]);
-  pageTitle.textContent = "과목 검색";
+  renderPageTitle("과목 검색");
   document.title = `과목 검색 - ${APP_NAME}`;
 
   const matches = getCourseSearchMatches(rawQuery);
@@ -2108,7 +2122,7 @@ async function renderGlobalSearchPage(rawQuery) {
     { label: "Search" },
     { label: "Global" }
   ]);
-  pageTitle.textContent = "통합검색";
+  renderPageTitle("통합검색");
   document.title = `통합검색 - ${APP_NAME}`;
 
   const query = normalizeText(rawQuery);

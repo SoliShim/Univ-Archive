@@ -93,6 +93,21 @@ test("ships a persistent top-right light and dark theme switcher", async () => {
   assert.match(bootstrapScript, /solisArchiveTheme/);
   assert.match(stylesheet, /\.theme-switcher\s*\{[\s\S]*?position:\s*fixed/);
   assert.match(stylesheet, /html\[data-theme="light"\]/);
-  assert.match(index, /theme-bootstrap\.js\?v=20260716-dual-theme/);
+  assert.match(index, /theme-bootstrap\.js\?v=20260716-emoji-fix/);
   assert.match(guide, /data-theme-toggle/);
+});
+
+test("keeps course emoji outside the gradient text mask", async () => {
+  const [archiveScript, stylesheet] = await Promise.all([
+    readFile(new URL("../dist/client/js/archive.js", import.meta.url), "utf8"),
+    readFile(new URL("../dist/client/styles.css", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(archiveScript, /renderPageTitle\(course\.title, getCourseEmoji\(course\)\)/);
+  assert.match(archiveScript, /class="course-title-emoji"/);
+  assert.match(archiveScript, /class="course-title-text"/);
+  assert.doesNotMatch(archiveScript, /pageTitle\.textContent = courseDisplayTitle/);
+  assert.match(stylesheet, /h1\.is-course-title\s*\{[\s\S]*?background:\s*none/);
+  assert.match(stylesheet, /\.course-title-emoji\s*\{[\s\S]*?-webkit-text-fill-color:\s*initial/);
+  assert.match(stylesheet, /\.course-title-text\s*\{[\s\S]*?-webkit-text-fill-color:\s*transparent/);
 });

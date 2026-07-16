@@ -1,7 +1,7 @@
 const DATA_URL = new URL("../data/courses.json", import.meta.url);
 const SEARCH_INDEX_URL = new URL("../data/search-index.json", import.meta.url);
 const APP_NAME = "Soli's Archive";
-const ASSET_VERSION = "20260716-future-archive";
+const ASSET_VERSION = "20260716-dual-theme";
 const SIDEBAR_WIDTH_KEY = "solisArchiveSidebarWidth";
 const TREE_STATE_KEY = "solisArchiveCollapsedTreeNodes.v2";
 const SIDEBAR_VISIBILITY_KEY = "solisArchiveSidebarVisible";
@@ -743,7 +743,14 @@ function setupSearchForms() {
 }
 
 function applyStoredTheme() {
-  const savedTheme = localStorage.getItem(THEME_KEY);
+  let savedTheme = null;
+
+  try {
+    savedTheme = localStorage.getItem(THEME_KEY);
+  } catch {
+    // Continue with the system preference when storage is unavailable.
+  }
+
   const systemTheme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   document.documentElement.dataset.theme = savedTheme === "light" || savedTheme === "dark"
     ? savedTheme
@@ -753,7 +760,7 @@ function applyStoredTheme() {
 function setupExperienceControls() {
   const heading = document.querySelector(".topbar > div:first-child");
 
-  if (!heading || heading.querySelector(".experience-tools")) {
+  if (!heading) {
     return;
   }
 
@@ -768,24 +775,37 @@ function setupExperienceControls() {
     });
   }
 
-  heading.insertAdjacentHTML("beforeend", `
-    <div class="experience-tools" aria-label="빠른 도구">
-      <button class="utility-button" type="button" data-focus-search>
-        <span class="shortcut-key" aria-hidden="true">⌘ K</span>
-        <span>통합검색</span>
+  if (!document.querySelector("[data-theme-toggle]")) {
+    document.body.insertAdjacentHTML("afterbegin", `
+      <button class="theme-switcher" type="button" data-theme-toggle aria-pressed="false">
+        <span class="theme-switcher-symbol" data-theme-symbol aria-hidden="true">☾</span>
+        <span class="theme-switcher-copy">
+          <span>THEME</span>
+          <strong data-theme-label>다크 모드</strong>
+        </span>
+        <span class="theme-switcher-track" aria-hidden="true">
+          <span class="theme-switcher-thumb"></span>
+        </span>
       </button>
-      <button class="utility-button" type="button" data-theme-toggle aria-pressed="false">
-        <span class="theme-orb" aria-hidden="true"></span>
-        <span data-theme-label>테마</span>
-      </button>
-      <a class="utility-button" href="${escapeHtml(resolveArchiveUrl("project-guide/index.html"))}">
-        <span>프로젝트 가이드</span>
-        <span aria-hidden="true">↗</span>
-      </a>
-    </div>
-  `);
+    `);
+  }
 
-  const themeButton = heading.querySelector("[data-theme-toggle]");
+  if (!heading.querySelector(".experience-tools")) {
+    heading.insertAdjacentHTML("beforeend", `
+      <div class="experience-tools" aria-label="빠른 도구">
+        <button class="utility-button" type="button" data-focus-search>
+          <span class="shortcut-key" aria-hidden="true">⌘ K</span>
+          <span>통합검색</span>
+        </button>
+        <a class="utility-button" href="${escapeHtml(resolveArchiveUrl("project-guide/index.html"))}">
+          <span>프로젝트 가이드</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    `);
+  }
+
+  const themeButton = document.querySelector("[data-theme-toggle]");
   const searchButton = heading.querySelector("[data-focus-search]");
 
   updateThemeControl(themeButton);
@@ -793,8 +813,29 @@ function setupExperienceControls() {
   themeButton?.addEventListener("click", () => {
     const nextTheme = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = nextTheme;
-    localStorage.setItem(THEME_KEY, nextTheme);
+
+    try {
+      localStorage.setItem(THEME_KEY, nextTheme);
+    } catch {
+      // The selected theme still applies for this session.
+    }
+
     updateThemeControl(themeButton);
+  });
+
+  window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", (event) => {
+    let hasSavedTheme = false;
+
+    try {
+      hasSavedTheme = Boolean(localStorage.getItem(THEME_KEY));
+    } catch {
+      // Follow the system theme when storage is unavailable.
+    }
+
+    if (!hasSavedTheme) {
+      document.documentElement.dataset.theme = event.matches ? "light" : "dark";
+      updateThemeControl(themeButton);
+    }
   });
 
   searchButton?.addEventListener("click", focusGlobalSearch);
@@ -820,10 +861,17 @@ function updateThemeControl(button) {
   }
 
   const isLight = document.documentElement.dataset.theme === "light";
+  const currentThemeLabel = isLight ? "라이트 모드" : "다크 모드";
   const nextThemeLabel = isLight ? "다크 모드" : "라이트 모드";
-  button.setAttribute("aria-label", `${nextThemeLabel}로 전환`);
+  button.setAttribute("aria-label", `${currentThemeLabel} 사용 중. ${nextThemeLabel}로 전환`);
   button.setAttribute("aria-pressed", String(isLight));
-  button.querySelector("[data-theme-label]").textContent = nextThemeLabel;
+  button.setAttribute("title", `${nextThemeLabel}로 전환`);
+  button.querySelector("[data-theme-label]").textContent = currentThemeLabel;
+  button.querySelector("[data-theme-symbol]").textContent = isLight ? "☀" : "☾";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute(
+    "content",
+    isLight ? "#f3f4fb" : "#070912"
+  );
 }
 
 function focusGlobalSearch() {

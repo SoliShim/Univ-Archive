@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Soli's Archive Project Guide</title>
+  <meta name="theme-color" content="#070912">
+  <script src="../js/theme-bootstrap.js?v=20260716-dual-theme"></script>
   <style>
     :root {
       --bg: #f7f8f8;
@@ -366,6 +368,23 @@
       --shadow: 0 24px 72px rgba(0, 0, 0, 0.28);
     }
 
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f3f4fb;
+      --surface: rgba(255, 255, 255, 0.86);
+      --surface-soft: rgba(237, 239, 249, 0.92);
+      --text: #171928;
+      --muted: #666e88;
+      --line: rgba(65, 72, 106, 0.14);
+      --accent: #6746ed;
+      --accent-dark: #204a68;
+      --green: #087a51;
+      --green-soft: rgba(16, 145, 96, 0.1);
+      --amber: #9a6300;
+      --amber-soft: rgba(226, 158, 31, 0.12);
+      --shadow: 0 24px 72px rgba(39, 45, 77, 0.12);
+    }
+
     html {
       scroll-behavior: smooth;
     }
@@ -421,6 +440,11 @@
       background: rgba(10, 13, 24, 0.84);
       box-shadow: 24px 0 80px rgba(0, 0, 0, 0.1);
       backdrop-filter: blur(28px) saturate(135%);
+    }
+
+    html[data-theme="light"] .sidebar {
+      background: rgba(248, 249, 255, 0.9);
+      box-shadow: 24px 0 80px rgba(55, 61, 96, 0.07);
     }
 
     .brand-link {
@@ -480,6 +504,12 @@
       box-shadow: var(--shadow);
     }
 
+    html[data-theme="light"] .hero {
+      background:
+        radial-gradient(circle at 90% 10%, rgba(8, 126, 172, 0.1), transparent 22rem),
+        linear-gradient(140deg, rgba(255, 255, 255, 0.96), rgba(239, 241, 251, 0.98));
+    }
+
     .hero::after {
       content: "";
       position: absolute;
@@ -510,6 +540,10 @@
       font-size: clamp(3.1rem, 7vw, 7rem);
       letter-spacing: -0.07em;
       line-height: 0.9;
+    }
+
+    html[data-theme="light"] h1 {
+      background-image: linear-gradient(105deg, var(--text), #087eac 72%, #7152df);
     }
 
     .hero p:last-child {
@@ -549,10 +583,106 @@
       border-bottom-color: var(--line);
     }
 
+    .theme-switcher {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      right: max(18px, env(safe-area-inset-right));
+      z-index: 95;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 6px 9px 6px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(13, 17, 30, 0.84);
+      color: var(--text);
+      box-shadow: var(--shadow);
+      font: inherit;
+      cursor: pointer;
+      backdrop-filter: blur(22px) saturate(145%);
+    }
+
+    html[data-theme="light"] .theme-switcher {
+      background: rgba(255, 255, 255, 0.9);
+    }
+
+    .theme-switcher:hover {
+      border-color: var(--accent-dark);
+      transform: translateY(-1px);
+    }
+
+    .theme-switcher:focus-visible {
+      outline: 2px solid var(--accent-dark);
+      outline-offset: 3px;
+    }
+
+    .theme-switcher-symbol {
+      display: grid;
+      width: 28px;
+      height: 28px;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: var(--surface-soft);
+      color: var(--accent-dark);
+    }
+
+    .theme-switcher[aria-pressed="true"] .theme-switcher-symbol {
+      color: var(--amber);
+      transform: rotate(24deg);
+    }
+
+    .theme-switcher-copy {
+      display: grid;
+      min-width: 72px;
+      gap: 1px;
+      text-align: left;
+    }
+
+    .theme-switcher-copy span {
+      color: var(--muted);
+      font-size: 0.55rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+    }
+
+    .theme-switcher-copy strong {
+      color: var(--text);
+      font-size: 0.72rem;
+      white-space: nowrap;
+    }
+
+    .theme-switcher-track {
+      position: relative;
+      width: 38px;
+      height: 22px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface-soft);
+    }
+
+    .theme-switcher-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent-dark);
+      transition: transform 220ms ease, background-color 180ms ease;
+    }
+
+    .theme-switcher[aria-pressed="true"] .theme-switcher-thumb {
+      background: var(--amber);
+      transform: translateX(16px);
+    }
+
     @media (max-width: 860px) {
       .sidebar {
         position: relative;
         height: auto;
+        padding-top: 74px;
         border-right: 0;
         border-bottom: 1px solid var(--line);
       }
@@ -571,6 +701,16 @@
 </head>
 <body>
   <a class="skip-link" href="#guide-content">본문으로 건너뛰기</a>
+  <button class="theme-switcher" type="button" data-theme-toggle aria-pressed="false">
+    <span class="theme-switcher-symbol" data-theme-symbol aria-hidden="true">☾</span>
+    <span class="theme-switcher-copy">
+      <span>THEME</span>
+      <strong data-theme-label>다크 모드</strong>
+    </span>
+    <span class="theme-switcher-track" aria-hidden="true">
+      <span class="theme-switcher-thumb"></span>
+    </span>
+  </button>
   <div class="layout">
     <aside class="sidebar">
       <div class="brand">
@@ -935,5 +1075,39 @@ python3 -m pip install -r requirements.txt</code></pre>
       </section>
     </main>
   </div>
+  <script>
+    const guideThemeButton = document.querySelector("[data-theme-toggle]");
+
+    function updateGuideThemeButton() {
+      const isLight = document.documentElement.dataset.theme === "light";
+      const currentTheme = isLight ? "라이트 모드" : "다크 모드";
+      const nextTheme = isLight ? "다크 모드" : "라이트 모드";
+
+      guideThemeButton.setAttribute("aria-pressed", String(isLight));
+      guideThemeButton.setAttribute("aria-label", `${currentTheme} 사용 중. ${nextTheme}로 전환`);
+      guideThemeButton.setAttribute("title", `${nextTheme}로 전환`);
+      guideThemeButton.querySelector("[data-theme-label]").textContent = currentTheme;
+      guideThemeButton.querySelector("[data-theme-symbol]").textContent = isLight ? "☀" : "☾";
+      document.querySelector('meta[name="theme-color"]').setAttribute(
+        "content",
+        isLight ? "#f3f4fb" : "#070912"
+      );
+    }
+
+    updateGuideThemeButton();
+
+    guideThemeButton.addEventListener("click", () => {
+      const nextTheme = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+      document.documentElement.dataset.theme = nextTheme;
+
+      try {
+        localStorage.setItem("solisArchiveTheme", nextTheme);
+      } catch {
+        // The selected theme still applies for this session.
+      }
+
+      updateGuideThemeButton();
+    });
+  </script>
 </body>
 </html>

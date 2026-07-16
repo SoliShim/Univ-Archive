@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -76,4 +77,22 @@ test("proxies large archive assets only after the local asset binding misses", a
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("ships a persistent top-right light and dark theme switcher", async () => {
+  const [archiveScript, bootstrapScript, stylesheet, index, guide] = await Promise.all([
+    readFile(new URL("../dist/client/js/archive.js", import.meta.url), "utf8"),
+    readFile(new URL("../dist/client/js/theme-bootstrap.js", import.meta.url), "utf8"),
+    readFile(new URL("../dist/client/styles.css", import.meta.url), "utf8"),
+    readFile(new URL("../dist/client/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../dist/client/project-guide/index.html", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(archiveScript, /class="theme-switcher"/);
+  assert.match(archiveScript, /localStorage\.setItem\(THEME_KEY, nextTheme\)/);
+  assert.match(bootstrapScript, /solisArchiveTheme/);
+  assert.match(stylesheet, /\.theme-switcher\s*\{[\s\S]*?position:\s*fixed/);
+  assert.match(stylesheet, /html\[data-theme="light"\]/);
+  assert.match(index, /theme-bootstrap\.js\?v=20260716-dual-theme/);
+  assert.match(guide, /data-theme-toggle/);
 });

@@ -1,11 +1,13 @@
 const DATA_URL = new URL("../data/courses.json", import.meta.url);
+const SEARCH_INDEX_URL = new URL("../data/search-index.json", import.meta.url);
 const APP_NAME = "Soli's Archive";
-const ASSET_VERSION = "20260710-final-pdfs";
+const ASSET_VERSION = "20260716-future-archive";
 const SIDEBAR_WIDTH_KEY = "solisArchiveSidebarWidth";
 const TREE_STATE_KEY = "solisArchiveCollapsedTreeNodes.v2";
 const SIDEBAR_VISIBILITY_KEY = "solisArchiveSidebarVisible";
 const DOCUMENT_SEARCH_VISIBILITY_KEY = "solisArchiveDocumentSearchVisible";
 const PAGE_VIEWFINDER_VISIBILITY_KEY = "solisArchivePageViewfinderVisible";
+const THEME_KEY = "solisArchiveTheme";
 const DEFAULT_COLLAPSED_TREE_NODE_KEYS = ["semester:y1-s1", "semester:y1-s2"];
 const DEFAULT_SIDEBAR_WIDTH = 360;
 const MIN_SIDEBAR_WIDTH = 250;
@@ -89,10 +91,13 @@ let documentPages = [];
 let documentMatches = [];
 let documentMatchIndex = -1;
 let documentPageObserver = null;
+let documentSearchTimer = null;
 let collapsedTreeNodes = new Set();
 let globalSearchIndexPromise = null;
 let globalSearchIndex = [];
+let nextHistoryAction = "replace";
 
+applyStoredTheme();
 init();
 
 async function init() {
@@ -127,11 +132,30 @@ function bindEvents() {
   setupSidebarResizer();
   setupSidebarVisibility();
   setupSearchForms();
+  setupExperienceControls();
 
   document.querySelector(".brand-mark")?.addEventListener("click", (event) => {
     event.preventDefault();
     selectHome();
   });
+
+  currentPath?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-breadcrumb]");
+
+    if (!button) {
+      return;
+    }
+
+    if (button.dataset.breadcrumb === "home") {
+      selectHome();
+    }
+
+    if (button.dataset.breadcrumb === "semester") {
+      selectSemester(button.dataset.semesterId);
+    }
+  });
+
+  window.addEventListener("popstate", handleHistoryNavigation);
 
   treeRoot.addEventListener("click", (event) => {
     const toggleButton = event.target.closest("button[data-tree-toggle]");
@@ -217,7 +241,7 @@ function bindEvents() {
 
   contentView.addEventListener("input", (event) => {
     if (event.target.matches("#document-search-input")) {
-      handleDocumentSearch(event.target.value);
+      scheduleDocumentSearch(event.target.value);
     }
   });
 
@@ -228,7 +252,14 @@ function bindEvents() {
 
     if (event.key === "Enter") {
       event.preventDefault();
-      moveDocumentMatch(event.shiftKey ? -1 : 1);
+      clearTimeout(documentSearchTimer);
+      handleDocumentSearch(event.target.value, false);
+
+      if (documentMatches.length > 0) {
+        documentMatchIndex = event.shiftKey ? documentMatches.length - 1 : 0;
+        revealDocumentMatch(documentMatchIndex);
+        updateDocumentSearchUi();
+      }
     }
 
     if (event.key === "Escape") {
@@ -309,6 +340,10 @@ function renderMetric(label, value) {
 }
 
 function renderTree() {
+  const focusedTreeButton = document.activeElement?.closest?.(
+    "button[data-kind], button[data-tree-toggle]"
+  );
+  const focusState = focusedTreeButton ? { ...focusedTreeButton.dataset } : null;
   const groups = groupSemestersByYear();
 
   treeRoot.innerHTML = groups
@@ -340,6 +375,13 @@ function renderTree() {
     `;
     })
     .join("");
+
+  if (focusState) {
+    const nextFocusedButton = [...treeRoot.querySelectorAll("button")].find((button) =>
+      Object.entries(focusState).every(([key, value]) => button.dataset[key] === value)
+    );
+    nextFocusedButton?.focus({ preventScroll: true });
+  }
 }
 
 function renderSemesterNode(semester) {
@@ -479,21 +521,39 @@ function renderHome() {
   const convertedCourses = courses.filter((course) => course.documentStatus === "converted");
   const categoryEntries = getCategoryEntries(courses);
   const yearGroups = groupSemestersByYear();
+  const currentSemester = archive.semesters.find((semester) => semester.status === "current");
+  const archivePeriod = getArchiveYearRange();
 
-  currentPath.textContent = `${APP_NAME} / Home`;
+  renderBreadcrumb([{ label: APP_NAME }, { label: "Home" }]);
   pageTitle.textContent = APP_NAME;
   document.title = APP_NAME;
 
   contentView.innerHTML = `
     <section class="home-overview" aria-label="전체 학습 아카이브 요약">
       <div class="home-hero">
-        <div>
-          <p class="section-label">Course Knowledge Map</p>
-          <h2>새내기부터 헌내기까지</h2>
+        <div class="home-hero-copy">
+          <div class="hero-signal-row">
+            <span class="hero-signal"><i aria-hidden="true"></i> KNOWLEDGE SYSTEM ONLINE</span>
+            <span class="hero-period">${escapeHtml(archivePeriod)}</span>
+          </div>
+          <p class="section-label">Soli's Learning Operating System</p>
+          <h2>배움의 궤적을<br><span>한 곳에서.</span></h2>
           <p>
-            수강 과목, 전공 축, 변환된 문서 상태를 한 화면에서 확인하고
-            각 학기나 과목으로 바로 들어갈 수 있습니다.
+            흩어진 수강 기록과 학습 문서를 하나의 지식 그래프로 연결했습니다.
+            학기에서 과목으로, 과목에서 원문으로 가장 짧은 경로를 제공합니다.
           </p>
+          <div class="hero-actions">
+            ${currentSemester ? `
+              <button class="primary-action" type="button" data-semester-id="${escapeHtml(currentSemester.id)}">
+                <span>${escapeHtml(currentSemester.label)} 열기</span>
+                <span aria-hidden="true">↗</span>
+              </button>
+            ` : ""}
+            <a class="secondary-action" href="./global-search.html">
+              <span>모든 문서 검색</span>
+              <kbd>⌘ K</kbd>
+            </a>
+          </div>
         </div>
         <div class="home-scoreboard" aria-label="전체 아카이브 현황">
           ${renderStat("등록 과목", `${courses.length}개`)}
@@ -501,6 +561,30 @@ function renderHome() {
           ${renderStat("HTML 문서", `${convertedCourses.length}개`)}
         </div>
       </div>
+
+      ${currentSemester ? `
+        <section class="current-orbit" aria-labelledby="current-orbit-title">
+          <div class="current-orbit-copy">
+            <p class="section-label">Current Orbit</p>
+            <h3 id="current-orbit-title">지금 배우는 중</h3>
+            <p>${escapeHtml(getSemesterFocus(currentSemester.id))}</p>
+            <div class="current-orbit-metrics" aria-label="현재 학기 요약">
+              <span>${currentSemester.courses.length} 과목</span>
+              <span>${formatCredits(currentSemester.courses.reduce((sum, course) => sum + Number(course.credits || 0), 0))} 학점</span>
+              <span>${currentSemester.courses.every((course) => course.documentStatus === "converted") ? "모든 문서 검색 가능" : "문서 업데이트 중"}</span>
+            </div>
+          </div>
+          <div class="current-course-list" aria-label="현재 수강 과목">
+            ${currentSemester.courses.map((course) => `
+              <button type="button" data-course-id="${escapeHtml(course.id)}">
+                <span class="course-emoji" aria-hidden="true">${getCourseEmoji(course)}</span>
+                <span>${escapeHtml(course.title)}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            `).join("")}
+          </div>
+        </section>
+      ` : ""}
 
       <section class="home-section" aria-labelledby="home-learning-map">
         <div class="section-head">
@@ -530,9 +614,16 @@ function renderHome() {
         </div>
         <div class="category-map">
           ${categoryEntries.map(([category, count]) => `
-            <div class="category-tile">
-              <span>${escapeHtml(category)}</span>
-              <strong>${count}개 과목</strong>
+            <div
+              class="category-tile"
+              style="--category-share: ${Math.round((count / courses.length) * 100)}%"
+              aria-label="${escapeHtml(category)} ${count}개 과목, 전체의 ${Math.round((count / courses.length) * 100)}퍼센트"
+            >
+              <div>
+                <span>${escapeHtml(category)}</span>
+                <strong>${count}</strong>
+              </div>
+              <span class="category-track" aria-hidden="true"><i></i></span>
             </div>
           `).join("")}
         </div>
@@ -599,11 +690,40 @@ function setupSidebarVisibility() {
     return;
   }
 
+  if (!document.querySelector(".sidebar-backdrop")) {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<button class="sidebar-backdrop" type="button" aria-label="탐색 패널 닫기" hidden></button>'
+    );
+  }
+
+  const desktopMedia = window.matchMedia("(min-width: 1081px)");
+  const backdrop = document.querySelector(".sidebar-backdrop");
   const savedValue = localStorage.getItem(SIDEBAR_VISIBILITY_KEY);
-  setSidebarVisible(savedValue !== "hidden", false);
+  setSidebarVisible(desktopMedia.matches ? savedValue !== "hidden" : false, false);
 
   sidebarVisibilityToggle.addEventListener("click", () => {
     setSidebarVisible(appShell.classList.contains("is-sidebar-hidden"));
+  });
+
+  backdrop?.addEventListener("click", () => {
+    setSidebarVisible(false, false);
+    sidebarVisibilityToggle.focus({ preventScroll: true });
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || desktopMedia.matches || appShell.classList.contains("is-sidebar-hidden")) {
+      return;
+    }
+
+    event.preventDefault();
+    setSidebarVisible(false, false);
+    sidebarVisibilityToggle.focus({ preventScroll: true });
+  });
+
+  desktopMedia.addEventListener("change", (event) => {
+    const desktopPreference = localStorage.getItem(SIDEBAR_VISIBILITY_KEY);
+    setSidebarVisible(event.matches ? desktopPreference !== "hidden" : false, false);
   });
 }
 
@@ -620,6 +740,98 @@ function setupSearchForms() {
       navigateToSearchPage(form, input?.value || "");
     });
   });
+}
+
+function applyStoredTheme() {
+  const savedTheme = localStorage.getItem(THEME_KEY);
+  const systemTheme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  document.documentElement.dataset.theme = savedTheme === "light" || savedTheme === "dark"
+    ? savedTheme
+    : systemTheme;
+}
+
+function setupExperienceControls() {
+  const heading = document.querySelector(".topbar > div:first-child");
+
+  if (!heading || heading.querySelector(".experience-tools")) {
+    return;
+  }
+
+  if (!document.querySelector(".skip-link")) {
+    document.body.insertAdjacentHTML(
+      "afterbegin",
+      '<a class="skip-link" href="#content-view">본문으로 건너뛰기</a>'
+    );
+    contentView.tabIndex = -1;
+    document.querySelector(".skip-link")?.addEventListener("click", () => {
+      window.setTimeout(() => contentView.focus({ preventScroll: true }), 0);
+    });
+  }
+
+  heading.insertAdjacentHTML("beforeend", `
+    <div class="experience-tools" aria-label="빠른 도구">
+      <button class="utility-button" type="button" data-focus-search>
+        <span class="shortcut-key" aria-hidden="true">⌘ K</span>
+        <span>통합검색</span>
+      </button>
+      <button class="utility-button" type="button" data-theme-toggle aria-pressed="false">
+        <span class="theme-orb" aria-hidden="true"></span>
+        <span data-theme-label>테마</span>
+      </button>
+      <a class="utility-button" href="${escapeHtml(resolveArchiveUrl("project-guide/index.html"))}">
+        <span>프로젝트 가이드</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+  `);
+
+  const themeButton = heading.querySelector("[data-theme-toggle]");
+  const searchButton = heading.querySelector("[data-focus-search]");
+
+  updateThemeControl(themeButton);
+
+  themeButton?.addEventListener("click", () => {
+    const nextTheme = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = nextTheme;
+    localStorage.setItem(THEME_KEY, nextTheme);
+    updateThemeControl(themeButton);
+  });
+
+  searchButton?.addEventListener("click", focusGlobalSearch);
+
+  document.addEventListener("keydown", (event) => {
+    const isEditable = event.target instanceof HTMLElement &&
+      event.target.matches("input, textarea, select, [contenteditable='true']");
+    const isCommandSearch = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
+    const isSlashSearch = event.key === "/" && !isEditable;
+
+    if (!isCommandSearch && !isSlashSearch) {
+      return;
+    }
+
+    event.preventDefault();
+    focusGlobalSearch();
+  });
+}
+
+function updateThemeControl(button) {
+  if (!button) {
+    return;
+  }
+
+  const isLight = document.documentElement.dataset.theme === "light";
+  const nextThemeLabel = isLight ? "다크 모드" : "라이트 모드";
+  button.setAttribute("aria-label", `${nextThemeLabel}로 전환`);
+  button.setAttribute("aria-pressed", String(isLight));
+  button.querySelector("[data-theme-label]").textContent = nextThemeLabel;
+}
+
+function focusGlobalSearch() {
+  setSidebarVisible(true, false);
+  window.setTimeout(() => {
+    globalSearchInput?.focus();
+    globalSearchInput?.select();
+  }, 180);
 }
 
 function navigateToSearchPage(form, rawQuery) {
@@ -644,13 +856,29 @@ function setSidebarVisible(isVisible, persist = true) {
     return;
   }
 
+  const sidebar = document.querySelector("#archive-sidebar");
+  const workspace = document.querySelector(".workspace");
+  const backdrop = document.querySelector(".sidebar-backdrop");
+  const isCompact = window.matchMedia("(max-width: 1080px)").matches;
+
   appShell.classList.toggle("is-sidebar-hidden", !isVisible);
+  if (sidebar) {
+    sidebar.inert = !isVisible;
+    sidebar.setAttribute("aria-hidden", String(!isVisible));
+  }
+  if (workspace) {
+    workspace.inert = isCompact && isVisible;
+    workspace.setAttribute("aria-hidden", String(isCompact && isVisible));
+  }
+  if (backdrop) {
+    backdrop.hidden = !isCompact || !isVisible;
+  }
   sidebarVisibilityToggle.setAttribute("aria-expanded", String(isVisible));
   sidebarVisibilityToggle.setAttribute("aria-label", isVisible ? "트리 숨기기" : "트리 펼치기");
   sidebarVisibilityToggle.title = isVisible ? "트리 숨기기" : "트리 펼치기";
   sidebarVisibilityToggle.querySelector("span").textContent = isVisible ? "<" : ">";
 
-  if (persist) {
+  if (persist && !isCompact) {
     localStorage.setItem(SIDEBAR_VISIBILITY_KEY, isVisible ? "visible" : "hidden");
   }
 }
@@ -681,6 +909,7 @@ function renderHomeSemesterCard(semester) {
   const categories = getCategoryEntries(semester.courses).slice(0, 4);
   const focus = getSemesterFocus(semester.id);
   const featuredCourses = semester.courses.slice(0, 7);
+  const hiddenCourseCount = Math.max(0, semester.courses.length - featuredCourses.length);
 
   return `
     <article class="semester-card">
@@ -705,6 +934,11 @@ function renderHomeSemesterCard(semester) {
             ${escapeHtml(getCourseDisplayTitle(course))}
           </button>
         `).join("")}
+        ${hiddenCourseCount ? `
+          <button class="is-more" type="button" data-semester-id="${semester.id}">
+            + ${hiddenCourseCount}개 전체 보기
+          </button>
+        ` : ""}
       </div>
     </article>
   `;
@@ -714,11 +948,32 @@ function getCategoryEntries(courses) {
   const counts = new Map();
 
   courses.forEach((course) => {
-    const category = course.category || "미분류";
+    const category = normalizeCategory(course.category);
     counts.set(category, (counts.get(category) || 0) + 1);
   });
 
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko"));
+}
+
+function normalizeCategory(category) {
+  if (category === "복전") {
+    return "복수전공";
+  }
+
+  return category || "미분류";
+}
+
+function getArchiveYearRange() {
+  const years = archive.semesters
+    .flatMap((semester) => String(semester.schoolTerm || "").match(/\d{4}/g) || [])
+    .map(Number)
+    .filter(Number.isFinite);
+
+  if (years.length === 0) {
+    return "LEARNING ARCHIVE";
+  }
+
+  return `${Math.min(...years)}—${Math.max(...years)}`;
 }
 
 function getSemesterFocus(id) {
@@ -837,7 +1092,11 @@ function renderSemester(semester) {
   const credits = semester.courses.reduce((sum, course) => sum + Number(course.credits || 0), 0);
   const converted = semester.courses.filter((course) => course.documentStatus === "converted").length;
 
-  currentPath.textContent = `${APP_NAME} / ${semester.yearGroup} / ${semester.label}`;
+  renderBreadcrumb([
+    { label: APP_NAME, action: "home" },
+    { label: semester.yearGroup },
+    { label: semester.label }
+  ]);
   pageTitle.textContent = semester.label;
   document.title = `${semester.label} - ${APP_NAME}`;
 
@@ -858,8 +1117,8 @@ function renderSemester(semester) {
         ${renderStat("HTML 변환", `${converted}개`)}
       </div>
 
-      <div class="course-table" role="table" aria-label="${escapeHtml(semester.label)} 과목 목록">
-        <div class="course-row course-row-head" role="row">
+      <div class="course-table" aria-label="${escapeHtml(semester.label)} 과목 목록">
+        <div class="course-row course-row-head" aria-hidden="true">
           <span>과목</span>
           <span>이수구분</span>
           <span>담당교수</span>
@@ -884,14 +1143,14 @@ function renderStat(label, value) {
 function renderCourseRow(course) {
   return `
     <button class="course-row" type="button" data-course-id="${course.id}">
-      <span>
+      <span class="course-title-cell">
         <strong>${escapeHtml(getCourseDisplayTitle(course))}</strong>
         <small>${escapeHtml(course.code || "코드 없음")}</small>
       </span>
-      <span>${escapeHtml(course.category || "-")}</span>
-      <span>${escapeHtml(course.professor || "-")}</span>
-      <span>${escapeHtml(String(course.credits ?? "-"))}</span>
-      <span>${renderDocumentBadge(course.documentStatus)}</span>
+      <span class="course-cell"><span class="course-cell-label">이수구분</span>${escapeHtml(normalizeCategory(course.category))}</span>
+      <span class="course-cell"><span class="course-cell-label">담당교수</span>${escapeHtml(course.professor || "-")}</span>
+      <span class="course-cell"><span class="course-cell-label">학점</span>${escapeHtml(String(course.credits ?? "-"))}</span>
+      <span class="course-cell"><span class="course-cell-label">문서 상태</span>${renderDocumentBadge(course.documentStatus)}</span>
     </button>
   `;
 }
@@ -907,7 +1166,12 @@ async function renderCourse(course) {
 
   const courseDisplayTitle = getCourseDisplayTitle(course);
 
-  currentPath.textContent = `${APP_NAME} / ${course.yearGroup} / ${course.semesterLabel} / ${courseDisplayTitle}`;
+  renderBreadcrumb([
+    { label: APP_NAME, action: "home" },
+    { label: course.yearGroup },
+    { label: course.semesterLabel, action: "semester", semesterId: course.semesterId },
+    { label: courseDisplayTitle }
+  ]);
   pageTitle.textContent = courseDisplayTitle;
   document.title = `${courseDisplayTitle} - ${APP_NAME}`;
 
@@ -1027,7 +1291,7 @@ async function renderDocumentBody(course) {
             <button type="button" data-doc-action="next" disabled>다음</button>
             <button type="button" data-doc-action="clear" disabled>지우기</button>
           </div>
-          <p id="document-search-status">검색어를 입력하면 페이지별 결과가 표시됩니다.</p>
+          <p id="document-search-status" role="status" aria-live="polite">검색어를 입력하면 페이지별 결과가 표시됩니다.</p>
         </section>
         <div class="document-viewer">
           <aside class="page-viewfinder" aria-label="페이지 미리보기">
@@ -1069,7 +1333,7 @@ function renderHtmlPage(course, page, index, pageCount) {
   return `
     <figure class="html-page" data-page-number="${page.pageNumber}">
       <div class="html-page-canvas">
-        <img src="${escapeHtml(src)}" alt="${escapeHtml(course.title)} ${index + 1}페이지" loading="${index < 2 ? "eager" : "lazy"}">
+        <img src="${escapeHtml(src)}" alt="" role="presentation" loading="${index < 2 ? "eager" : "lazy"}">
         <div
           class="html-page-highlight-layer"
           data-page-width="${page.width}"
@@ -1080,12 +1344,16 @@ function renderHtmlPage(course, page, index, pageCount) {
           class="html-page-text-layer"
           data-page-width="${page.width}"
           data-page-height="${page.height}"
-          aria-label="${escapeHtml(course.title)} ${index + 1}페이지 텍스트 레이어"
+          aria-hidden="true"
         >
           ${(page.spans || []).map(renderTextSpan).join("")}
         </div>
       </div>
       <figcaption>${index + 1} / ${pageCount} 페이지</figcaption>
+      <details class="page-transcript">
+        <summary>${escapeHtml(course.title)} ${index + 1}페이지 텍스트로 읽기</summary>
+        <p>${escapeHtml(compactText(page.text || "텍스트가 없습니다."))}</p>
+      </details>
       <div class="html-page-snippets" hidden></div>
     </figure>
   `;
@@ -1394,7 +1662,12 @@ function disconnectTextLayerObservers() {
   }
 }
 
-function handleDocumentSearch(rawQuery) {
+function scheduleDocumentSearch(rawQuery) {
+  clearTimeout(documentSearchTimer);
+  documentSearchTimer = window.setTimeout(() => handleDocumentSearch(rawQuery, false), 180);
+}
+
+function handleDocumentSearch(rawQuery, revealFirst = true) {
   const query = normalizeText(rawQuery);
 
   clearDocumentHighlights();
@@ -1430,10 +1703,10 @@ function handleDocumentSearch(rawQuery) {
   });
 
   documentMatchIndex = documentMatches.length > 0 ? 0 : -1;
-  renderDocumentSearchSnippets(rawQuery);
+  renderDocumentSearchSnippets();
   updateDocumentSearchUi();
 
-  if (documentMatchIndex >= 0) {
+  if (documentMatchIndex >= 0 && revealFirst) {
     revealDocumentMatch(documentMatchIndex);
   }
 }
@@ -1480,7 +1753,7 @@ function applyInitialDocumentSearch() {
   initialDocumentPage = null;
 }
 
-function renderDocumentSearchSnippets(rawQuery) {
+function renderDocumentSearchSnippets() {
   const grouped = new Map();
 
   documentMatches.forEach((match, index) => {
@@ -1504,12 +1777,12 @@ function renderDocumentSearchSnippets(rawQuery) {
     page.snippets.hidden = matches.length === 0;
     page.snippets.innerHTML = matches
       .slice(0, 3)
-      .map((match) => renderSnippet(page.text, match, rawQuery))
+      .map((match) => renderSnippet(page.text, match))
       .join("");
   });
 }
 
-function renderSnippet(pageText, match, rawQuery) {
+function renderSnippet(pageText, match) {
   const radius = 42;
   const start = Math.max(0, match.start - radius);
   const end = Math.min(pageText.length, match.end + radius);
@@ -1557,17 +1830,20 @@ function revealDocumentMatch(index) {
     `.html-search-highlight[data-match-index="${index}"]`
   );
   const scrollTarget = activeHighlight || page.element;
-  const scrollToMatch = (behavior = "smooth") => {
+  const preferredBehavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? "auto"
+    : "smooth";
+  const scrollToMatch = (behavior = preferredBehavior) => {
     scrollTarget.scrollIntoView({ behavior, block: "center", inline: "nearest" });
     setActivePageThumbnail(page.pageNumber);
   };
 
   scrollToMatch();
-  window.setTimeout(() => scrollToMatch("auto"), 300);
-  window.setTimeout(() => scrollToMatch("auto"), 900);
+  window.setTimeout(() => scrollToMatch("auto"), 280);
 }
 
 function clearDocumentSearch() {
+  clearTimeout(documentSearchTimer);
   const input = document.querySelector("#document-search-input");
 
   if (input) {
@@ -1627,6 +1903,7 @@ function updateDocumentSearchUi() {
 }
 
 function resetDocumentState() {
+  clearTimeout(documentSearchTimer);
   disconnectDocumentPageObserver();
   disconnectTextLayerObservers();
   documentPages = [];
@@ -1648,11 +1925,12 @@ function selectSemester(id) {
   selectedSemesterId = id;
   selectedCourseId = null;
   expandSemesterPath(id);
+  nextHistoryAction = "push";
   render();
 }
 
 function selectHome() {
-  if (isEmbeddedCoursePage()) {
+  if (isEmbeddedCoursePage() || searchPageMode) {
     window.location.assign(getRootHref());
     return;
   }
@@ -1665,6 +1943,7 @@ function selectHome() {
   if (globalSearchInput) {
     globalSearchInput.value = "";
   }
+  nextHistoryAction = "push";
   render();
 }
 
@@ -1688,7 +1967,11 @@ function renderCourseSearchPage(rawQuery) {
     searchResults.innerHTML = "";
   }
 
-  currentPath.textContent = `${APP_NAME} / Search / Course`;
+  renderBreadcrumb([
+    { label: APP_NAME, action: "home" },
+    { label: "Search" },
+    { label: "Course" }
+  ]);
   pageTitle.textContent = "과목 검색";
   document.title = `과목 검색 - ${APP_NAME}`;
 
@@ -1714,23 +1997,43 @@ function renderCourseSearchPage(rawQuery) {
 }
 
 function getCourseSearchMatches(rawQuery) {
-  const query = rawQuery.trim().toLowerCase();
+  const query = normalizeText(rawQuery);
 
   if (!query) {
     return [];
   }
 
-  return getAllCourses().filter((course) => {
-    const haystack = [
+  return getAllCourses()
+    .map((course) => {
+      const title = normalizeText(course.title);
+      const code = normalizeText(course.code);
+      const category = normalizeText(normalizeCategory(course.category));
+      const haystack = normalizeText([
       course.title,
       course.code,
       course.category,
+      normalizeCategory(course.category),
       course.professor,
       course.semesterLabel
-    ].filter(Boolean).join(" ").toLowerCase();
+      ].filter(Boolean).join(" "));
 
-    return haystack.includes(query);
-  });
+      if (!haystack.includes(query)) {
+        return null;
+      }
+
+      return {
+        course,
+        relevance:
+          (title === query ? 1000 : 0) +
+          (title.startsWith(query) ? 500 : 0) +
+          (title.includes(query) ? 250 : 0) +
+          (code === query ? 400 : 0) +
+          (category === query ? 180 : 0)
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.relevance - a.relevance || a.course.title.localeCompare(b.course.title, "ko"))
+    .map(({ course }) => course);
 }
 
 function renderCourseSearchResult(course) {
@@ -1752,7 +2055,11 @@ async function renderGlobalSearchPage(rawQuery) {
     searchResults.innerHTML = "";
   }
 
-  currentPath.textContent = `${APP_NAME} / Search / Global`;
+  renderBreadcrumb([
+    { label: APP_NAME, action: "home" },
+    { label: "Search" },
+    { label: "Global" }
+  ]);
   pageTitle.textContent = "통합검색";
   document.title = `통합검색 - ${APP_NAME}`;
 
@@ -1815,20 +2122,27 @@ async function renderGlobalSearchPage(rawQuery) {
 
       if (occurrenceCount > 0) {
         totalOccurrenceCount += occurrenceCount;
-
-        if (matches.length < MAX_GLOBAL_SEARCH_RESULTS) {
-          matches.push({
-            ...entry,
-            start: firstFoundAt,
-            end: firstFoundAt + query.length,
-            occurrenceCount,
-            snippet: buildGlobalSearchSnippet(entry.text, rawQuery)
-          });
-        }
+        matches.push({
+          ...entry,
+          start: firstFoundAt,
+          end: firstFoundAt + query.length,
+          occurrenceCount,
+          relevance:
+            occurrenceCount * 20 +
+            (normalizeText(entry.course.title).includes(query) ? 1000 : 0) +
+            (normalizeText(normalizeCategory(entry.course.category)).includes(query) ? 180 : 0),
+          snippet: buildGlobalSearchSnippet(entry.text, rawQuery)
+        });
       }
     });
 
-    contentView.innerHTML = renderGlobalSearchResultsHtml(rawQuery, matches, totalOccurrenceCount);
+    const rankedMatches = rankGlobalSearchMatches(matches, MAX_GLOBAL_SEARCH_RESULTS);
+    contentView.innerHTML = renderGlobalSearchResultsHtml(
+      rawQuery,
+      rankedMatches,
+      totalOccurrenceCount,
+      matches.length
+    );
   } catch (error) {
     contentView.innerHTML = `
       <section class="search-page" aria-label="통합검색 오류">
@@ -1845,6 +2159,48 @@ async function renderGlobalSearchPage(rawQuery) {
   }
 }
 
+function rankGlobalSearchMatches(matches, limit) {
+  const courseGroups = new Map();
+
+  matches.forEach((match) => {
+    if (!courseGroups.has(match.course.id)) {
+      courseGroups.set(match.course.id, []);
+    }
+
+    courseGroups.get(match.course.id).push(match);
+  });
+
+  const rankedGroups = [...courseGroups.values()]
+    .map((group) => group.sort(
+      (a, b) => b.relevance - a.relevance || a.pageNumber - b.pageNumber
+    ))
+    .sort((a, b) => b[0].relevance - a[0].relevance ||
+      a[0].course.title.localeCompare(b[0].course.title, "ko"));
+  const selected = [];
+  let round = 0;
+
+  while (selected.length < limit) {
+    let addedInRound = false;
+
+    rankedGroups.forEach((group) => {
+      if (selected.length >= limit || !group[round]) {
+        return;
+      }
+
+      selected.push(group[round]);
+      addedInRound = true;
+    });
+
+    if (!addedInRound) {
+      break;
+    }
+
+    round += 1;
+  }
+
+  return selected;
+}
+
 async function getGlobalSearchIndex() {
   if (!globalSearchIndexPromise) {
     globalSearchIndexPromise = buildGlobalSearchIndex();
@@ -1855,46 +2211,40 @@ async function getGlobalSearchIndex() {
 }
 
 async function buildGlobalSearchIndex() {
-  const convertedCourses = getAllCourses().filter((course) => course.html?.type === "imageManifest");
-  const manifests = await Promise.allSettled(
-    convertedCourses.map(async (course) => {
-      const response = await fetch(`${resolveArchiveUrl(course.html.manifestPath)}?v=${ASSET_VERSION}`, { cache: "no-store" });
+  const response = await fetch(`${SEARCH_INDEX_URL.href}?v=${ASSET_VERSION}`, { cache: "force-cache" });
 
-      if (!response.ok) {
-        throw new Error(`${course.title} manifest를 불러오지 못했습니다.`);
+  if (!response.ok) {
+    throw new Error("검색 인덱스를 불러오지 못했습니다.");
+  }
+
+  const index = await response.json();
+
+  return (index.entries || [])
+    .map((entry, indexPosition) => {
+      const course = findCourse(entry.courseId);
+      const text = compactText(entry.text || "");
+
+      if (!course || !text) {
+        return null;
       }
 
       return {
         course,
-        manifest: await response.json()
+        pageNumber: Number(entry.pageNumber) || indexPosition + 1,
+        pageIndex: indexPosition + 1,
+        text,
+        searchText: normalizeText(text)
       };
     })
-  );
-
-  return manifests.flatMap((result) => {
-    if (result.status !== "fulfilled") {
-      return [];
-    }
-
-    const { course, manifest } = result.value;
-
-    return (manifest.pages || [])
-      .map((page, index) => {
-        const text = compactText(page.text || "");
-
-        return {
-          course,
-          pageNumber: page.pageNumber,
-          pageIndex: index + 1,
-          text,
-          searchText: normalizeText(text)
-        };
-      })
-      .filter((entry) => entry.searchText);
-  });
+    .filter(Boolean);
 }
 
-function renderGlobalSearchResultsHtml(rawQuery, matches, totalOccurrenceCount = matches.length) {
+function renderGlobalSearchResultsHtml(
+  rawQuery,
+  matches,
+  totalOccurrenceCount = matches.length,
+  totalPageCount = matches.length
+) {
   return `
     <section class="search-page" aria-label="통합검색 결과">
       <div class="search-page-head">
@@ -1902,7 +2252,10 @@ function renderGlobalSearchResultsHtml(rawQuery, matches, totalOccurrenceCount =
           <p class="section-label">Global Search</p>
           <h2>"${escapeHtml(rawQuery.trim())}" 검색 결과</h2>
         </div>
-        <span>${matches.length}개 페이지 · ${totalOccurrenceCount}회 발견</span>
+        <span>
+          ${totalPageCount}개 페이지 · ${totalOccurrenceCount}회 발견
+          ${totalPageCount > matches.length ? ` · 관련도순 ${matches.length}개 표시` : ""}
+        </span>
       </div>
     <div class="result-list global-result-list">
       ${matches.map((match) => `
@@ -1985,6 +2338,33 @@ function findCourse(id) {
   return getAllCourses().find((course) => course.id === id);
 }
 
+function renderBreadcrumb(items) {
+  if (!currentPath) {
+    return;
+  }
+
+  currentPath.setAttribute("role", "navigation");
+  currentPath.setAttribute("aria-label", "현재 위치");
+  currentPath.innerHTML = items.map((item, index) => {
+    const isCurrent = index === items.length - 1;
+    const content = item.action && !isCurrent
+      ? `<button type="button" data-breadcrumb="${escapeHtml(item.action)}"${item.semesterId ? ` data-semester-id="${escapeHtml(item.semesterId)}"` : ""}>${escapeHtml(item.label)}</button>`
+      : `<span${isCurrent ? ' aria-current="page"' : ""}>${escapeHtml(item.label)}</span>`;
+
+    return `${index > 0 ? '<i aria-hidden="true">/</i>' : ""}${content}`;
+  }).join("");
+}
+
+function handleHistoryNavigation() {
+  const queryParams = new URLSearchParams(window.location.search);
+  selectedCourseId = queryParams.get("course") || embeddedCourseId;
+  selectedSemesterId = queryParams.get("semester");
+  initialDocumentSearch = queryParams.get("docSearch");
+  initialDocumentPage = Number(queryParams.get("page")) || null;
+  nextHistoryAction = "none";
+  render();
+}
+
 function syncQuery(params) {
   const url = new URL(window.location.href);
   url.search = "";
@@ -1995,7 +2375,17 @@ function syncQuery(params) {
     }
   });
 
-  window.history.replaceState({}, "", url);
+  if (nextHistoryAction === "none") {
+    nextHistoryAction = "replace";
+    return;
+  }
+
+  const method = nextHistoryAction === "push" ? "pushState" : "replaceState";
+  nextHistoryAction = "replace";
+
+  if (url.href !== window.location.href || method === "replaceState") {
+    window.history[method]({}, "", url);
+  }
 }
 
 function toFolderSlug(value) {

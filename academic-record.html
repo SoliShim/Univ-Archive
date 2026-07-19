@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>전체 수강 기록 · Soli's Archive</title>
+  <meta
+    name="description"
+    content="Soli's Archive에 기록된 전체 수강 과목, 학점, 성적, 졸업영역과 학습 자료 현황을 한눈에 확인합니다."
+  >
+  <meta name="theme-color" content="#070912">
+  <script src="./js/theme-bootstrap.js?v=20260716-academic-record"></script>
+  <link rel="stylesheet" href="./styles.css?v=20260716-academic-record">
+  <link rel="stylesheet" href="./academic-record.css?v=20260716-academic-record">
+</head>
+<body class="academic-record-body">
+  <a class="skip-link" href="#academic-main">수강 기록 본문으로 건너뛰기</a>
+
+  <button
+    class="theme-switcher"
+    type="button"
+    data-theme-toggle
+    aria-pressed="false"
+  >
+    <span class="theme-switcher-symbol" data-theme-symbol aria-hidden="true">☾</span>
+    <span class="theme-switcher-copy">
+      <span>THEME</span>
+      <strong data-theme-label>다크 모드</strong>
+    </span>
+    <span class="theme-switcher-track" aria-hidden="true">
+      <span class="theme-switcher-thumb"></span>
+    </span>
+  </button>
+
+  <header class="record-header">
+    <nav class="record-breadcrumb" aria-label="현재 위치">
+      <a href="./index.html">Soli's Archive</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">전체 수강 기록</span>
+    </nav>
+    <div class="record-heading">
+      <div>
+        <p class="section-label">Academic Record</p>
+        <h1>전체 수강 기록</h1>
+        <p class="record-lead">
+          첫 학기부터 지금까지의 성적, 이수구분, 졸업영역과 학습 자료를 한 화면에서 탐색합니다.
+        </p>
+        <p id="record-source-note" class="record-source-note">
+          포탈과 강의시간표 대조 결과를 불러오는 중입니다.
+        </p>
+      </div>
+      <a class="record-home-link" href="./index.html">
+        <span aria-hidden="true">←</span>
+        <span>아카이브 홈</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="academic-main" class="academic-record" tabindex="-1">
+    <div id="record-loading" class="record-status" role="status">
+      수강 기록을 불러오는 중입니다.
+    </div>
+
+    <div id="record-dashboard" hidden>
+      <section class="record-kpis" aria-label="수강 기록 핵심 지표">
+        <article class="record-kpi">
+          <span>전체 평점</span>
+          <strong id="kpi-overall-gpa">—</strong>
+          <small id="kpi-overall-context">4.5 만점</small>
+        </article>
+        <article class="record-kpi">
+          <span>전공 평점</span>
+          <strong id="kpi-major-gpa">—</strong>
+          <small id="kpi-major-context">4.5 만점</small>
+        </article>
+        <article class="record-kpi">
+          <span>취득학점</span>
+          <strong id="kpi-credits">—</strong>
+          <small id="kpi-credits-context">졸업 기준 대비</small>
+        </article>
+        <article class="record-kpi">
+          <span>수강 과목</span>
+          <strong id="kpi-courses">—</strong>
+          <small id="kpi-courses-context">자료 연결 현황</small>
+        </article>
+      </section>
+
+      <section class="record-chart-grid" aria-label="수강 기록 차트">
+        <article class="record-panel record-panel-wide">
+          <div class="record-panel-head">
+            <div>
+              <p class="section-label">GPA Timeline</p>
+              <h2>학기별 전체·전공 평점</h2>
+            </div>
+            <div class="record-legend" aria-label="평점 범례">
+              <span><i class="legend-overall" aria-hidden="true"></i>전체 평점</span>
+              <span><i class="legend-major" aria-hidden="true"></i>전공 평점</span>
+            </div>
+          </div>
+          <div id="gpa-chart" class="record-chart" aria-live="polite"></div>
+          <p id="gpa-chart-caption" class="record-chart-caption"></p>
+        </article>
+
+        <article class="record-panel record-panel-wide">
+          <div class="record-panel-head">
+            <div>
+              <p class="section-label">Credit Mix</p>
+              <h2>학기별 이수구분</h2>
+            </div>
+            <div id="credit-legend" class="record-legend" aria-label="이수구분 범례"></div>
+          </div>
+          <div id="credit-stack-chart" class="record-chart" aria-live="polite"></div>
+          <p class="record-chart-caption">막대 길이는 학기별 취득학점, 색상 구간은 이수구분별 학점을 나타냅니다.</p>
+        </article>
+
+        <article class="record-panel">
+          <div class="record-panel-head">
+            <div>
+              <p class="section-label">Graduation Areas</p>
+              <h2>졸업영역별 취득학점</h2>
+            </div>
+          </div>
+          <div id="graduation-chart" class="record-chart" aria-live="polite"></div>
+        </article>
+
+        <article class="record-panel">
+          <div class="record-panel-head">
+            <div>
+              <p class="section-label">Grade Distribution</p>
+              <h2>성적 분포</h2>
+            </div>
+          </div>
+          <div id="grade-chart" class="record-chart" aria-live="polite"></div>
+        </article>
+      </section>
+
+      <section class="record-explorer" aria-labelledby="course-explorer-title">
+        <div class="record-section-head">
+          <div>
+            <p class="section-label">Course Explorer</p>
+            <h2 id="course-explorer-title">전체 과목 탐색</h2>
+          </div>
+          <p id="filter-summary" class="record-filter-summary" aria-live="polite"></p>
+        </div>
+
+        <form id="record-filters" class="record-filters" role="search">
+          <label class="record-field record-field-search">
+            <span>검색</span>
+            <input id="filter-search" type="search" placeholder="과목명, 과목번호, 교수 검색">
+          </label>
+          <label class="record-field">
+            <span>학기</span>
+            <select id="filter-semester">
+              <option value="">전체 학기</option>
+            </select>
+          </label>
+          <label class="record-field">
+            <span>졸업영역</span>
+            <select id="filter-graduation-area">
+              <option value="">전체 졸업영역</option>
+            </select>
+          </label>
+          <label class="record-field">
+            <span>세부이수</span>
+            <select id="filter-detail-category">
+              <option value="">전체 세부이수</option>
+            </select>
+          </label>
+          <label class="record-field">
+            <span>성적</span>
+            <select id="filter-grade">
+              <option value="">전체 성적</option>
+            </select>
+          </label>
+          <label class="record-field">
+            <span>교수</span>
+            <select id="filter-professor">
+              <option value="">전체 교수</option>
+            </select>
+          </label>
+          <label class="record-field">
+            <span>자료 유무</span>
+            <select id="filter-document">
+              <option value="">전체</option>
+              <option value="yes">자료 있음</option>
+              <option value="no">자료 없음</option>
+            </select>
+          </label>
+          <button id="filter-reset" class="record-reset" type="reset">필터 초기화</button>
+        </form>
+
+        <div id="record-empty" class="record-empty" hidden>
+          조건에 맞는 과목이 없습니다. 검색어나 필터를 바꿔 보세요.
+        </div>
+
+        <div id="record-table-wrap" class="record-table-wrap">
+          <table class="record-table">
+            <caption class="sr-only">필터와 정렬을 적용할 수 있는 전체 수강 과목 목록</caption>
+            <thead>
+              <tr>
+                <th scope="col" aria-sort="ascending"><button type="button" data-sort="semesterOrder">학기 <span aria-hidden="true">↑</span></button></th>
+                <th scope="col" aria-sort="none"><button type="button" data-sort="code">과목번호 <span aria-hidden="true">↕</span></button></th>
+                <th scope="col" aria-sort="none"><button type="button" data-sort="title">과목명 <span aria-hidden="true">↕</span></button></th>
+                <th scope="col" aria-sort="none"><button type="button" data-sort="professor">교수 <span aria-hidden="true">↕</span></button></th>
+                <th scope="col" aria-sort="none"><button type="button" data-sort="credits">학점 <span aria-hidden="true">↕</span></button></th>
+                <th scope="col" aria-sort="none"><button type="button" data-sort="graduationArea">졸업영역 <span aria-hidden="true">↕</span></button></th>
+                <th scope="col" aria-sort="none"><button type="button" data-sort="detailCategory">세부이수 <span aria-hidden="true">↕</span></button></th>
+                <th scope="col" aria-sort="none"><button type="button" data-sort="grade">성적 <span aria-hidden="true">↕</span></button></th>
+                <th scope="col">전공</th>
+                <th scope="col">개설 정보</th>
+                <th scope="col">자료</th>
+              </tr>
+            </thead>
+            <tbody id="record-table-body"></tbody>
+          </table>
+        </div>
+
+        <div id="record-mobile-list" class="record-mobile-list" aria-label="모바일 전체 과목 목록"></div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="./js/academic-record.js?v=20260716-academic-record"></script>
+</body>
+</html>

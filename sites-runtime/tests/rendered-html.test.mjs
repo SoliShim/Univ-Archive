@@ -111,3 +111,29 @@ test("keeps course emoji outside the gradient text mask", async () => {
   assert.match(stylesheet, /\.course-title-emoji\s*\{[\s\S]*?-webkit-text-fill-color:\s*initial/);
   assert.match(stylesheet, /\.course-title-text\s*\{[\s\S]*?-webkit-text-fill-color:\s*transparent/);
 });
+
+test("stages the filterable academic record dashboard", async () => {
+  const [page, script, stylesheet, metadata, archiveScript] = await Promise.all([
+    readFile(new URL("../dist/client/academic-record.html", import.meta.url), "utf8"),
+    readFile(new URL("../dist/client/js/academic-record.js", import.meta.url), "utf8"),
+    readFile(new URL("../dist/client/academic-record.css", import.meta.url), "utf8"),
+    readFile(new URL("../dist/client/data/academic-records.json", import.meta.url), "utf8"),
+    readFile(new URL("../dist/client/js/archive.js", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(page, /id="gpa-chart"/);
+  assert.match(page, /data-sort="semesterOrder"/);
+  assert.match(page, /id="record-mobile-list"/);
+  assert.match(page, /id="record-source-note"/);
+  assert.match(page, /개설 정보/);
+  assert.match(script, /data\/academic-records\.json/);
+  assert.match(script, /renderCreditStackChart/);
+  assert.match(script, /renderOffering/);
+  assert.match(stylesheet, /html\[data-theme="light"\]|var\(--surface\)/);
+  const records = JSON.parse(metadata);
+  assert.equal(records.graduationTargetCredits, 132);
+  assert.equal(Object.keys(records.courses).length, 51);
+  assert.equal(Object.values(records.courses).reduce((sum, course) => sum + course.credits, 0), 137);
+  assert.equal(Object.values(records.courses).filter((course) => course.timetableVerified).length, 45);
+  assert.match(archiveScript, /href="\.\/academic-record\.html"/);
+});

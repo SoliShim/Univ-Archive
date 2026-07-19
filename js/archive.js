@@ -549,6 +549,10 @@ function renderHome() {
                 <span aria-hidden="true">↗</span>
               </button>
             ` : ""}
+            <a class="secondary-action" href="./academic-record.html">
+              <span>전체 수강 기록</span>
+              <span aria-hidden="true">↗</span>
+            </a>
             <a class="secondary-action" href="./global-search.html">
               <span>모든 문서 검색</span>
               <kbd>⌘ K</kbd>

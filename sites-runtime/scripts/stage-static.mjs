@@ -6,6 +6,8 @@ const sourceRoot = resolve(runtimeRoot, "..");
 const publicRoot = resolve(runtimeRoot, "public");
 const rootFiles = [
   ".nojekyll",
+  "academic-record.css",
+  "academic-record.html",
   "course-search.html",
   "course.html",
   "global-search.html",

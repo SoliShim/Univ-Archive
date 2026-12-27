@@ -1402,7 +1402,8 @@ function setupDocumentSources(body, course, manifest) {
     active = range;
     select.value = String(range.index);
     select.title = range.label;
-    const path = (range.source || "").split("/").map(encodeURIComponent).join("/");
+    // Older macOS manifests use decomposed Hangul, but GitHub Pages serves NFC filenames.
+    const path = (range.source || "").normalize("NFC").split("/").map(encodeURIComponent).join("/");
     pdf.hidden = !path;
     pdf.href = resolveArchiveUrl(path);
     pdf.title = `${range.name} PDF 열기 (새 탭)`;

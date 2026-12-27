@@ -10,7 +10,6 @@ COURSES_FILE = ROOT / "data" / "courses.json"
 INDEX_FILE = ROOT / "index.html"
 ARCHIVE_ROOT = ROOT / "archive"
 ROOT_PREFIX = "../../../../"
-ASSET_VERSION = "20260710-final-pdfs"
 
 
 def to_folder_slug(value: object) -> str:
@@ -42,29 +41,10 @@ def render_course_page(index_html: str, course: dict) -> str:
   title = f"{course['title']} | Soli's Archive"
   html = index_html
   html = html.replace("<title>Soli's Archive</title>", f"<title>{title}</title>")
-  html = html.replace(
-    f'<link rel="stylesheet" href="./styles.css?v={ASSET_VERSION}">',
-    f'<link rel="stylesheet" href="{ROOT_PREFIX}styles.css?v={ASSET_VERSION}">',
-  )
+  html = re.sub(r'((?:src|href|action)=")\./', rf'\g<1>{ROOT_PREFIX}', html)
   html = html.replace(
     "<body>",
     f'<body data-course-id="{course["id"]}" data-root-prefix="{ROOT_PREFIX}">',
-  )
-  html = html.replace(
-    'href="./index.html" aria-label="Soli\'s Archive 홈"',
-    f'href="{ROOT_PREFIX}index.html" aria-label="Soli\'s Archive 홈"',
-  )
-  html = html.replace(
-    'action="./course-search.html"',
-    f'action="{ROOT_PREFIX}course-search.html"',
-  )
-  html = html.replace(
-    'action="./global-search.html"',
-    f'action="{ROOT_PREFIX}global-search.html"',
-  )
-  html = html.replace(
-    f'<script type="module" src="./js/archive.js?v={ASSET_VERSION}"></script>',
-    f'<script type="module" src="{ROOT_PREFIX}js/archive.js?v={ASSET_VERSION}"></script>',
   )
   return html
 

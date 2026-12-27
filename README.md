@@ -13,7 +13,8 @@
 - 2학년 1학기: 2024-1
 - 2학년 2학기: 2024-2
 - 3학년 1학기: 2025-1
-- 3학년 2학기: 2026-1, 현재 수강중
+- 3학년 2학기: 2026-1, 이수 완료
+- 4학년 1학기: 2026-2, 서울캠퍼스 전공 7과목 21학점 (성적 미확정)
 - 계절/특별학기
 
 ## 구성
@@ -26,6 +27,8 @@
 - `assets/html/<학기>/<과목명>/<course-id>/`: PDF 원본 렌더링 이미지, OCR 텍스트 JSON, manifest, standalone HTML
 - `assets/pdfs/<학기>/` 또는 `assets/pdfs/<학기>/<과목명>/`: PDF 원본 보관 위치
 - `tools/render_html_pages.py`: PDF를 원본 렌더링 이미지와 OCR 텍스트 레이어로 변환하는 도구
+- `tools/render_mixed.py`: 4학년 자료의 원문 텍스트 추출 및 한·영 OCR 도구. `python3 tools/render_mixed.py y4-s1` 후 `python3 tools/build_search_index.py`로 검색 색인을 갱신합니다.
+- 4학년 1학기는 중간·기말 총정리를 기본으로 합니다. 기말 총정리가 없는 4과목은 복습용 자료를 한 편씩 골라 `기말 대체자료`로 구분했습니다. 웹프로그래밍 보고서는 이름과 학번을 삭제한 웹용 사본입니다. 녹취, 소스코드 ZIP, 별도 인쇄본은 포함하지 않습니다.
 - `requirements.txt`: 변환 스크립트용 Python 의존성
 
 ## 새 과목 문서 저장 방식

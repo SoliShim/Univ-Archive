@@ -10,27 +10,11 @@
   >
   <meta name="theme-color" content="#070912">
   <script src="./js/theme-bootstrap.js?v=20260716-academic-record"></script>
-  <link rel="stylesheet" href="./styles.css?v=20260716-academic-record">
-  <link rel="stylesheet" href="./academic-record.css?v=20260716-academic-record">
+  <link rel="stylesheet" href="./styles.css?v=20261224-flow">
+  <link rel="stylesheet" href="./academic-record.css?v=20261224-flow">
 </head>
 <body class="academic-record-body">
   <a class="skip-link" href="#academic-main">수강 기록 본문으로 건너뛰기</a>
-
-  <button
-    class="theme-switcher"
-    type="button"
-    data-theme-toggle
-    aria-pressed="false"
-  >
-    <span class="theme-switcher-symbol" data-theme-symbol aria-hidden="true">☾</span>
-    <span class="theme-switcher-copy">
-      <span>THEME</span>
-      <strong data-theme-label>다크 모드</strong>
-    </span>
-    <span class="theme-switcher-track" aria-hidden="true">
-      <span class="theme-switcher-thumb"></span>
-    </span>
-  </button>
 
   <header class="record-header">
     <nav class="record-breadcrumb" aria-label="현재 위치">
@@ -38,6 +22,22 @@
       <span aria-hidden="true">/</span>
       <span aria-current="page">전체 수강 기록</span>
     </nav>
+    <button
+      class="theme-switcher"
+      type="button"
+      data-theme-toggle
+      aria-pressed="false"
+    >
+      <span class="theme-switcher-symbol" data-theme-symbol aria-hidden="true">☾</span>
+      <span class="theme-switcher-copy">
+        <span>THEME</span>
+        <strong data-theme-label>다크 모드</strong>
+      </span>
+      <span class="theme-switcher-track" aria-hidden="true">
+        <span class="theme-switcher-thumb"></span>
+      </span>
+    </button>
+
     <div class="record-heading">
       <div>
         <p class="section-label">Academic Record</p>
@@ -49,9 +49,9 @@
           포탈과 강의시간표 대조 결과를 불러오는 중입니다.
         </p>
       </div>
-      <a class="record-home-link" href="./index.html">
-        <span aria-hidden="true">←</span>
-        <span>아카이브 홈</span>
+      <a class="record-home-link" id="record-jump" href="#course-explorer-title" hidden>
+        <span>과목 검색·필터</span>
+        <span aria-hidden="true">↓</span>
       </a>
     </div>
   </header>
@@ -97,7 +97,7 @@
               <span><i class="legend-major" aria-hidden="true"></i>전공 평점</span>
             </div>
           </div>
-          <div id="gpa-chart" class="record-chart" aria-live="polite"></div>
+          <div id="gpa-chart" class="record-chart"></div>
           <p id="gpa-chart-caption" class="record-chart-caption"></p>
         </article>
 
@@ -109,8 +109,8 @@
             </div>
             <div id="credit-legend" class="record-legend" aria-label="이수구분 범례"></div>
           </div>
-          <div id="credit-stack-chart" class="record-chart" aria-live="polite"></div>
-          <p class="record-chart-caption">막대 길이는 학기별 취득학점, 색상 구간은 이수구분별 학점을 나타냅니다.</p>
+          <div id="credit-stack-chart" class="record-chart"></div>
+          <p class="record-chart-caption">막대 길이는 성적 대기 과목을 포함한 학기별 수강학점, 색상은 이수구분을 나타냅니다.</p>
         </article>
 
         <article class="record-panel">
@@ -120,7 +120,7 @@
               <h2>졸업영역별 취득학점</h2>
             </div>
           </div>
-          <div id="graduation-chart" class="record-chart" aria-live="polite"></div>
+          <div id="graduation-chart" class="record-chart"></div>
         </article>
 
         <article class="record-panel">
@@ -130,7 +130,7 @@
               <h2>성적 분포</h2>
             </div>
           </div>
-          <div id="grade-chart" class="record-chart" aria-live="polite"></div>
+          <div id="grade-chart" class="record-chart"></div>
         </article>
       </section>
 
@@ -138,9 +138,9 @@
         <div class="record-section-head">
           <div>
             <p class="section-label">Course Explorer</p>
-            <h2 id="course-explorer-title">전체 과목 탐색</h2>
+            <h2 id="course-explorer-title" tabindex="-1">전체 과목 탐색</h2>
           </div>
-          <p id="filter-summary" class="record-filter-summary" aria-live="polite"></p>
+          <a class="record-home-link" href="#academic-main">검색 결과 통계 <span aria-hidden="true">↑</span></a>
         </div>
 
         <form id="record-filters" class="record-filters" role="search">
@@ -189,11 +189,19 @@
           <button id="filter-reset" class="record-reset" type="reset">필터 초기화</button>
         </form>
 
+        <div class="record-results-head">
+          <p id="filter-summary" class="record-filter-summary" aria-live="polite" aria-atomic="true"></p>
+          <label class="record-field record-mobile-sort">
+            <span>정렬</span>
+            <select id="record-sort"></select>
+          </label>
+        </div>
+
         <div id="record-empty" class="record-empty" hidden>
           조건에 맞는 과목이 없습니다. 검색어나 필터를 바꿔 보세요.
         </div>
 
-        <div id="record-table-wrap" class="record-table-wrap">
+        <div id="record-table-wrap" class="record-table-wrap" tabindex="0" role="region" aria-label="전체 과목 목록, 좌우 스크롤 가능">
           <table class="record-table">
             <caption class="sr-only">필터와 정렬을 적용할 수 있는 전체 수강 과목 목록</caption>
             <thead>
@@ -216,10 +224,14 @@
         </div>
 
         <div id="record-mobile-list" class="record-mobile-list" aria-label="모바일 전체 과목 목록"></div>
+        <nav class="record-return" aria-label="수강 기록 바로가기">
+          <a class="record-home-link" href="#course-explorer-title">검색·필터로 돌아가기 ↑</a>
+          <a class="record-home-link" href="./index.html">아카이브 홈</a>
+        </nav>
       </section>
     </div>
   </main>
 
-  <script type="module" src="./js/academic-record.js?v=20260716-academic-record"></script>
+  <script type="module" src="./js/academic-record.js?v=20261224-flow"></script>
 </body>
 </html>

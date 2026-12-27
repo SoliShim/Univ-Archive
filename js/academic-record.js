@@ -30,6 +30,7 @@ const elements = {
   loading: document.querySelector("#record-loading"),
   dashboard: document.querySelector("#record-dashboard"),
   filters: document.querySelector("#record-filters"),
+  sort: document.querySelector("#record-sort"),
   search: document.querySelector("#filter-search"),
   semester: document.querySelector("#filter-semester"),
   graduationArea: document.querySelector("#filter-graduation-area"),
@@ -94,16 +95,24 @@ async function init() {
 
     renderSourceNote();
     populateFilters();
+    restoreExplorer();
     bindEvents();
     render();
 
     elements.loading.hidden = true;
     elements.dashboard.hidden = false;
+    document.querySelector("#record-jump").hidden = false;
+    if (location.hash === "#course-explorer-title") {
+      document.querySelector("#course-explorer-title").scrollIntoView({ behavior: "instant" });
+    }
 
+    let chartWidth = window.innerWidth;
     let resizeTimer = null;
     window.addEventListener?.("resize", () => {
+      if (chartWidth === window.innerWidth) return;
+      chartWidth = window.innerWidth;
       window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(render, 120);
+      resizeTimer = window.setTimeout(() => renderCharts(getFilteredRecords()), 120);
     });
   } catch (error) {
     elements.loading.classList.add("is-error");
@@ -143,7 +152,7 @@ function buildRecords(archive, academicRecords) {
       const override = overrideMap.get(course.id) || codeOverrideMap.get(course.code) || {};
       const category = valueOrFallback(override.category, course.category, "미분류");
       const professor = normalizeProfessor(valueOrFallback(override.professor, course.professor, "미확인"));
-      const grade = valueOrFallback(override.grade, course.grade, "미입력");
+      const grade = valueOrFallback(override.grade, course.grade, semester.status === "current" ? "미확정" : "미입력");
       const credits = Number(valueOrFallback(override.credits, course.credits, 0));
       const isMajor = typeof override.isMajor === "boolean"
         ? override.isMajor
@@ -200,7 +209,7 @@ function buildRecords(archive, academicRecords) {
         ),
         semesterOrder: Number.isFinite(Number(override.semesterOrder))
           ? Number(override.semesterOrder)
-          : semesterOrder,
+          : (semester.semesterOrder ?? semesterOrder),
         courseOrder,
       });
     });
@@ -265,6 +274,14 @@ function populateFilters() {
     uniqueValues(state.records, "grade").sort(sortGrades)
   );
   fillSelect(elements.professor, uniqueValues(state.records, "professor"));
+  document.querySelectorAll("button[data-sort]").forEach((button) => {
+    const key = button.dataset.sort;
+    const label = button.firstChild.textContent.trim();
+    fillSelect(elements.sort, [
+      { value: key + ":asc", label: label + " 오름차순" },
+      { value: key + ":desc", label: label + " 내림차순" },
+    ]);
+  });
 }
 
 function fillSelect(select, entries) {
@@ -285,11 +302,48 @@ function uniqueValues(records, key) {
     .sort((left, right) => String(left).localeCompare(String(right), "ko"));
 }
 
+// Keep search terms and grades out of the URL and persistent storage.
+function saveExplorer() {
+  const fields = elements.filters.querySelectorAll("input, select");
+  const filters = Object.fromEntries(Array.from(fields, (field) => [field.id, field.value]));
+  const explorer = { filters, sort: elements.sort.value };
+  history.replaceState({ ...history.state, explorer }, "");
+}
+
+function restoreExplorer() {
+  const saved = history.state?.explorer;
+  if (!saved) return;
+  elements.filters.querySelectorAll("input, select").forEach((field) => {
+    field.value = saved.filters[field.id] || "";
+    if (field.selectedIndex === -1) field.selectedIndex = 0;
+  });
+  elements.sort.value = saved.sort;
+  if (elements.sort.value) [state.sortKey, state.sortDirection] = elements.sort.value.split(":");
+}
+
+function applyFilters() {
+  // A shorter chart above the form must not move the field being edited.
+  const before = elements.filters.getBoundingClientRect().top;
+  render();
+  const shift = elements.filters.getBoundingClientRect().top - before;
+  if (Math.abs(shift) > 1) window.scrollBy({ top: shift, behavior: "instant" });
+}
+
 function bindEvents() {
-  elements.filters.addEventListener("input", render);
-  elements.filters.addEventListener("change", render);
+  elements.filters.addEventListener("submit", (event) => event.preventDefault());
+  elements.search.addEventListener("input", applyFilters);
+  elements.filters.addEventListener("change", (event) => {
+    if (event.target.matches("select")) applyFilters();
+  });
   elements.filters.addEventListener("reset", () => {
-    window.setTimeout(render, 0);
+    window.setTimeout(applyFilters, 0);
+  });
+  elements.sort.addEventListener("change", () => {
+    [state.sortKey, state.sortDirection] = elements.sort.value.split(":");
+    renderResults(getFilteredRecords());
+  });
+  document.querySelector(".record-explorer").addEventListener("click", (event) => {
+    if (event.target.closest('a[href^="./course.html"]')) saveExplorer();
   });
 
   document.querySelectorAll("button[data-sort]").forEach((button) => {
@@ -303,25 +357,33 @@ function bindEvents() {
         state.sortDirection = "asc";
       }
 
-      render();
+      renderResults(getFilteredRecords());
     });
   });
 }
 
-function render() {
-  const filteredRecords = getFilteredRecords();
-  const sortedRecords = sortRecords(filteredRecords);
-
-  renderKpis(filteredRecords);
+function renderCharts(filteredRecords) {
   renderGpaChart(filteredRecords);
   renderCreditStackChart(filteredRecords);
-  renderGraduationChart(filteredRecords);
-  renderGradeChart(filteredRecords);
+  const completed = filteredRecords.filter((record) => record.semesterStatus === "completed");
+  renderGraduationChart(completed);
+  renderGradeChart(completed);
+}
+
+function renderResults(filteredRecords) {
+  const sortedRecords = sortRecords(filteredRecords);
   renderTable(sortedRecords);
   renderMobileList(sortedRecords);
   updateSortHeaders();
+}
 
-  elements.summary.textContent = `전체 ${state.records.length}과목 중 ${filteredRecords.length}과목 · ${formatCredits(sumCredits(filteredRecords))}학점`;
+function render() {
+  const filteredRecords = getFilteredRecords();
+  renderKpis(filteredRecords);
+  renderCharts(filteredRecords);
+  renderResults(filteredRecords);
+
+  elements.summary.textContent = `전체 ${state.records.length}과목 중 ${filteredRecords.length}과목 · 수강 ${formatCredits(sumCredits(filteredRecords))}학점`;
   elements.empty.hidden = filteredRecords.length > 0;
   elements.tableWrap.hidden = filteredRecords.length === 0;
   elements.mobileList.hidden = filteredRecords.length === 0;
@@ -389,6 +451,7 @@ function sortRecords(records) {
 }
 
 function updateSortHeaders() {
+  elements.sort.value = state.sortKey + ":" + state.sortDirection;
   document.querySelectorAll("button[data-sort]").forEach((button) => {
     const header = button.closest("th");
     const icon = button.querySelector("span[aria-hidden]");
@@ -414,7 +477,8 @@ function renderKpis(records) {
       ? calculateGpa(records, true)
       : (state.officialSummary.majorGpa ?? calculateGpa(records, true))
   );
-  const credits = sumCredits(records);
+  const credits = sumCredits(records.filter((record) => record.semesterStatus === "completed"));
+  const pending = sumCredits(records) - credits;
   const documents = records.filter((record) => record.hasDocument).length;
   const progress = state.graduationTargetCredits
     ? Math.round((credits / state.graduationTargetCredits) * 100)
@@ -429,9 +493,8 @@ function renderKpis(records) {
     ? `${gradedCredits(records.filter((record) => record.isMajor))}학점 반영 · 4.5 만점`
     : `포탈 확인 · ${gradedCredits(records.filter((record) => record.isMajor))}학점 반영`;
   elements.credits.textContent = `${formatCredits(credits)} / ${formatCredits(state.graduationTargetCredits)}`;
-  elements.creditsContext.textContent = filtered
-    ? `현재 필터 범위 · 졸업 기준의 ${progress}%`
-    : `졸업 기준의 ${progress}%`;
+  elements.creditsContext.textContent = `졸업 기준의 ${progress}%` +
+    (pending ? ` · 성적 대기 ${formatCredits(pending)}학점 제외` : "");
   elements.courses.textContent = `${records.length}개`;
   const verifiedCourses = Number(state.officialSummary.portalVerifiedCourses || state.records.length);
   elements.coursesContext.textContent = filtered
@@ -449,7 +512,9 @@ function renderSourceNote() {
   const unlistedCount = Number(state.officialSummary.timetableUnlistedCourses || state.dataQuality.timetableUnlisted || 0);
   const date = state.updatedAt ? state.updatedAt.replaceAll("-", ".") : "최근";
 
-  elements.sourceNote.textContent = `${date} 기준 · 졸업 포탈 ${portalCount}과목 검증 · 강의시간표 ${matchedCount}과목 정확 매칭 · 시간표 미노출 ${unlistedCount}과목`;
+  const pendingCount = state.records.filter((record) => record.semesterStatus === "current").length;
+  elements.sourceNote.textContent = `${date} 기준 · 졸업 포탈 ${portalCount}과목 검증 · 강의시간표 ${matchedCount}과목 정확 매칭 · 시간표 미노출 ${unlistedCount}과목` +
+    (pendingCount ? ` · 별도 등록 ${pendingCount}과목은 성적 대기 중` : "");
 }
 
 function renderGpaChart(records) {
@@ -465,7 +530,7 @@ function renderGpaChart(records) {
   const width = getChartWidth(900, 270);
   const height = 300;
   const compact = width < 560;
-  const margin = { top: 30, right: compact ? 14 : 28, bottom: 58, left: compact ? 40 : 50 };
+  const margin = { top: 30, right: compact ? 20 : 40, bottom: compact ? 68 : 58, left: compact ? 40 : 50 };
   const plotWidth = width - margin.left - margin.right;
   const plotHeight = height - margin.top - margin.bottom;
   const x = (index) => margin.left + (series.length === 1 ? plotWidth / 2 : (plotWidth * index) / (series.length - 1));
@@ -494,9 +559,9 @@ function renderGpaChart(records) {
         <text
           class="chart-tick"
           x="${x(index)}"
-          y="${height - 18}"
+          y="${height - (compact ? 44 : 18)}"
           text-anchor="${compact ? "end" : "middle"}"
-          ${compact ? `transform="rotate(-45 ${x(index)} ${height - 18})"` : ""}
+          ${compact ? `transform="rotate(-45 ${x(index)} ${height - 44})"` : ""}
         >${escapeHtml(compactSemesterLabel(semester))}</text>
       `).join("")}
       ${renderLineSeries(overallPoints, "record-series-overall", "전체 평점", -12)}
@@ -687,7 +752,7 @@ function renderTable(records) {
       <td><code>${escapeHtml(record.code)}</code></td>
       <td>
         <span class="record-course-name">
-          <strong>${escapeHtml(record.title)}</strong>
+          <strong>${record.hasDocument ? `<a href="./course.html?id=${encodeURIComponent(record.id)}">${escapeHtml(record.title)}</a>` : escapeHtml(record.title)}</strong>
           <small>${escapeHtml(record.creditType)}</small>
         </span>
       </td>
@@ -768,6 +833,9 @@ function formatClassTime(value) {
 }
 
 function renderVerification(record) {
+  if (record.semesterStatus === "current") {
+    return '<span class="record-verification">성적 대기</span>';
+  }
   return record.timetableVerified
     ? '<span class="record-verification is-verified">시간표 확인</span>'
     : '<span class="record-verification">포탈만 확인</span>';
@@ -778,7 +846,7 @@ function renderDocumentLink(record) {
     return '<span class="record-muted">없음</span>';
   }
 
-  return `<a class="record-document-link" href="./course.html?id=${encodeURIComponent(record.id)}">자료 보기 <span aria-hidden="true">↗</span></a>`;
+  return `<a class="record-document-link" href="./course.html?id=${encodeURIComponent(record.id)}" aria-label="${escapeHtml(record.title)} 자료 보기">자료 보기 <span aria-hidden="true">→</span></a>`;
 }
 
 function buildSemesterSeries(records) {
@@ -848,6 +916,7 @@ function calculateGpa(records, majorOnly = false) {
 }
 
 function getGradePoint(record) {
+  if (record.semesterStatus !== "completed") return null;
   const numericScore = Number(record.score);
 
   if (record.score !== null && record.score !== "" && Number.isFinite(numericScore)) {

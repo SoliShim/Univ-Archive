@@ -51,10 +51,12 @@
     .layout {
       display: grid;
       grid-template-columns: 280px minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
       min-height: 100vh;
     }
 
     .sidebar {
+      grid-row: 1 / 3;
       position: sticky;
       top: 0;
       height: 100vh;
@@ -327,29 +329,6 @@
       color: var(--muted);
     }
 
-    @media (max-width: 860px) {
-      .layout {
-        grid-template-columns: 1fr;
-      }
-
-      .sidebar {
-        position: relative;
-        height: auto;
-        border-right: 0;
-        border-bottom: 1px solid var(--line);
-      }
-
-      main {
-        width: min(100% - 24px, 1120px);
-        padding-top: 24px;
-      }
-
-      .row {
-        grid-template-columns: 1fr;
-        gap: 4px;
-      }
-    }
-
     /* Match the archive's spatial 2026 interface language. */
     :root {
       color-scheme: dark;
@@ -489,7 +468,9 @@
 
     main {
       width: min(100% - 56px, 1160px);
-      padding: 58px 0 86px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      padding: 20px 0 86px;
     }
 
     .hero {
@@ -539,7 +520,7 @@
       color: transparent;
       font-size: clamp(3.1rem, 7vw, 7rem);
       letter-spacing: -0.07em;
-      line-height: 0.9;
+      line-height: 1.08;
     }
 
     html[data-theme="light"] h1 {
@@ -584,10 +565,9 @@
     }
 
     .theme-switcher {
-      position: fixed;
-      top: max(16px, env(safe-area-inset-top));
-      right: max(18px, env(safe-area-inset-right));
-      z-index: 95;
+      grid-area: 1 / 2;
+      justify-self: end;
+      margin: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 0 0;
       display: inline-flex;
       align-items: center;
       gap: 10px;
@@ -678,18 +658,87 @@
       transform: translateX(16px);
     }
 
+    .contents summary,
+    .return-to-contents {
+      display: none;
+    }
+
+    :is(a, summary, pre):focus-visible {
+      outline: 2px solid var(--accent-dark);
+      outline-offset: 3px;
+    }
+
+    section {
+      scroll-margin-top: 16px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .theme-switcher-thumb { transition: none; }
+    }
+
     @media (max-width: 860px) {
+      .layout {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto auto 1fr;
+        align-items: center;
+      }
+
       .sidebar {
-        position: relative;
-        height: auto;
-        padding-top: 74px;
-        border-right: 0;
-        border-bottom: 1px solid var(--line);
+        display: contents;
+      }
+
+      .brand {
+        margin: 16px 8px 0 16px;
+      }
+
+      .theme-switcher-copy {
+        display: none;
+      }
+
+      .contents {
+        grid-column: 1 / -1;
+        margin: 14px 12px 0;
+        padding: 0 14px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--surface);
+        scroll-margin-top: 12px;
+      }
+
+      .contents summary {
+        display: list-item;
+        padding: 10px 0;
+        color: var(--accent-dark);
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .nav {
+        grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+        padding-bottom: 12px;
+      }
+
+      .return-to-contents {
+        display: inline-flex;
+        align-items: center;
+        margin-top: 12px;
+        min-height: 44px;
       }
 
       main {
+        grid-column: 1 / -1;
         width: min(100% - 24px, 1160px);
-        padding-top: 24px;
+        padding-top: 16px;
+      }
+
+      .row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+      }
+
+      h1 {
+        font-size: clamp(2rem, 11vw, 4rem);
       }
 
       .hero,
@@ -701,17 +750,17 @@
 </head>
 <body>
   <a class="skip-link" href="#guide-content">본문으로 건너뛰기</a>
-  <button class="theme-switcher" type="button" data-theme-toggle aria-pressed="false">
-    <span class="theme-switcher-symbol" data-theme-symbol aria-hidden="true">☾</span>
-    <span class="theme-switcher-copy">
-      <span>THEME</span>
-      <strong data-theme-label>다크 모드</strong>
-    </span>
-    <span class="theme-switcher-track" aria-hidden="true">
-      <span class="theme-switcher-thumb"></span>
-    </span>
-  </button>
   <div class="layout">
+    <button class="theme-switcher" type="button" data-theme-toggle aria-pressed="false">
+      <span class="theme-switcher-symbol" data-theme-symbol aria-hidden="true">☾</span>
+      <span class="theme-switcher-copy">
+        <span>THEME</span>
+        <strong data-theme-label>다크 모드</strong>
+      </span>
+      <span class="theme-switcher-track" aria-hidden="true">
+        <span class="theme-switcher-thumb"></span>
+      </span>
+    </button>
     <aside class="sidebar">
       <div class="brand">
         <a class="brand-link" href="../index.html" aria-label="Soli's Archive 홈" title="홈으로 이동">
@@ -722,19 +771,22 @@
           </div>
         </a>
       </div>
-      <nav class="nav" aria-label="문서 목차">
-        <a href="#overview">프로젝트 개요</a>
-        <a href="#structure">디렉토리 구조</a>
-        <a href="#data">데이터 구조</a>
-        <a href="#workflow">작업 흐름</a>
-        <a href="#ocr">PDF OCR 변환</a>
-        <a href="#pages">GitHub Pages 관리</a>
-        <a href="#files">핵심 파일 역할</a>
-        <a href="#status">현재 상태</a>
-      </nav>
+      <details class="contents" open>
+        <summary id="contents">문서 목차</summary>
+        <nav class="nav" aria-label="문서 목차">
+          <a href="#overview">프로젝트 개요</a>
+          <a href="#structure">디렉토리 구조</a>
+          <a href="#data">데이터 구조</a>
+          <a href="#workflow">작업 흐름</a>
+          <a href="#ocr">PDF OCR 변환</a>
+          <a href="#pages">GitHub Pages 관리</a>
+          <a href="#files">핵심 파일 역할</a>
+          <a href="#status">현재 상태</a>
+        </nav>
+      </details>
     </aside>
 
-    <main id="guide-content">
+    <main id="guide-content" tabindex="-1">
       <header class="hero">
         <p class="path">Soli's Archive / README Guide</p>
         <h1>Soli's Archive 프로젝트 정리</h1>
@@ -1032,8 +1084,8 @@ python3 -m pip install -r requirements.txt</code></pre>
       <section id="status">
         <h2>현재 상태</h2>
         <p>
-          현재 아카이브에는 총 51개 과목, 137학점, 수강중 7개 과목이 등록되어 있습니다.
-          3학년 2학기 자료까지 OCR HTML 변환되어 검색 가능한 문서로 연결되어 있습니다.
+          전체 58과목 중 3학년 2학기까지 51과목 137학점을 이수했습니다.
+          4학년 1학기 7과목 21학점은 성적 대기 중이며, 취득학점과 평점에서 제외합니다.
         </p>
         <div class="grid">
           <div class="card">
@@ -1076,6 +1128,33 @@ python3 -m pip install -r requirements.txt</code></pre>
     </main>
   </div>
   <script>
+    const contents = document.querySelector(".contents");
+    const compactGuide = window.matchMedia("(max-width: 860px)");
+    const syncContents = () => { contents.open = !compactGuide.matches; };
+    syncContents();
+    compactGuide.addEventListener("change", syncContents);
+    contents.querySelector("nav").addEventListener("click", (event) => {
+      if (compactGuide.matches && event.target.closest("a")) contents.open = false;
+    });
+    contents.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && compactGuide.matches) {
+        contents.open = false;
+        contents.querySelector("summary").focus();
+      }
+    });
+    document.querySelectorAll("main section").forEach((section) => {
+      section.tabIndex = -1;
+      const link = document.createElement("a");
+      link.href = "#contents";
+      link.className = "return-to-contents";
+      link.textContent = "목차로 돌아가기 ↑";
+      link.addEventListener("click", () => { contents.open = true; });
+      section.append(link);
+    });
+    document.querySelectorAll("pre").forEach((block) => {
+      if (block.scrollWidth > block.clientWidth) block.tabIndex = 0;
+    });
+
     const guideThemeButton = document.querySelector("[data-theme-toggle]");
 
     function updateGuideThemeButton() {

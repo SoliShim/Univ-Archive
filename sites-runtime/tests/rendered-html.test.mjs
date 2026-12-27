@@ -91,7 +91,9 @@ test("ships a persistent top-right light and dark theme switcher", async () => {
   assert.match(archiveScript, /class="theme-switcher"/);
   assert.match(archiveScript, /localStorage\.setItem\(THEME_KEY, nextTheme\)/);
   assert.match(bootstrapScript, /solisArchiveTheme/);
-  assert.match(stylesheet, /\.theme-switcher\s*\{[\s\S]*?position:\s*fixed/);
+  assert.match(archiveScript, /tools\.append\(themeButton\)/);
+  assert.match(stylesheet, /\.theme-switcher\s*\{[^}]*position:\s*static/);
+  assert.doesNotMatch(stylesheet, /\.theme-switcher\s*\{[^}]*position:\s*fixed/);
   assert.match(stylesheet, /html\[data-theme="light"\]/);
   assert.match(index, /theme-bootstrap\.js\?v=20260716-emoji-fix/);
   assert.match(guide, /data-theme-toggle/);
@@ -135,5 +137,5 @@ test("stages the filterable academic record dashboard", async () => {
   assert.equal(Object.keys(records.courses).length, 51);
   assert.equal(Object.values(records.courses).reduce((sum, course) => sum + course.credits, 0), 137);
   assert.equal(Object.values(records.courses).filter((course) => course.timetableVerified).length, 45);
-  assert.match(archiveScript, /href="\.\/academic-record\.html"/);
+  assert.match(archiveScript, /resolveArchiveUrl\("academic-record\.html"\)/);
 });

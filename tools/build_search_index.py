@@ -56,11 +56,22 @@ def main() -> None:
 
     payload = build_index()
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    entries = payload["entries"]
+    # Keep each static asset small enough for the archive host.
+    chunk_size = 4000
+    if len(entries) > chunk_size:
+        payload["entries"] = entries[:chunk_size]
+        payload["parts"] = []
+        for start in range(chunk_size, len(entries), chunk_size):
+            part = args.output.with_name(f"{args.output.stem}-{start // chunk_size}.json")
+            part.write_text(json.dumps(entries[start:start + chunk_size], ensure_ascii=False,
+                                       separators=(",", ":")), encoding="utf-8")
+            payload["parts"].append(part.name)
     args.output.write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-    print(f"Wrote {len(payload['entries']):,} pages to {args.output}")
+    print(f"Wrote {len(entries):,} pages to {args.output}")
 
 
 if __name__ == "__main__":
